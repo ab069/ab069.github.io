@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abdullah Khan · security tools for AI agents</title>
+<meta name="description" content="Abdullah Khan builds security tools for AI coding agents: sandbox benchmarks, eBPF/Landlock guardrails, and MCP tooling.">
+<meta property="og:title" content="Abdullah Khan · security tools for AI agents">
+<meta property="og:description" content="agent-escape-bench, agentfw and more: measuring and fixing how AI agents escape their sandboxes.">
+<meta property="og:image" content="https://ab069.github.io/avatar_still.png">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="avatar_still.png">
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --line: #30363d;
+    --text: #e6edf3; --dim: #8b949e; --green: #39d353; --yellow: #f0b429; --red: #ff6b6b;
+    --mono: ui-monospace, "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--sans); }
+  a { color: var(--green); text-decoration: none; }
+  a:hover, a:focus-visible { text-decoration: underline; }
+  :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; border-radius: 4px; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+
+  nav { position: sticky; top: 0; z-index: 10; background: rgba(13,17,23,.9); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 56px; }
+  nav .brand { font-family: var(--mono); color: var(--text); font-weight: 700; }
+  nav .brand span { color: var(--dim); }
+  nav ul { display: flex; gap: 18px; list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  nav ul a { color: var(--dim); }
+  nav ul a:hover { color: var(--text); }
+
+  header { padding: 72px 0 56px; }
+  .term { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; max-width: 640px; }
+  .term .bar { display: flex; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .term .bar i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .term pre { margin: 0; padding: 18px; font: 15px/1.7 var(--mono); white-space: pre-wrap; }
+  .p { color: var(--dim); } .g { color: var(--green); } .y { color: var(--yellow); }
+  .cursor { display: inline-block; width: .6em; height: 1.1em; background: var(--green); vertical-align: text-bottom; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.15; margin: 36px 0 12px; }
+  .lead { color: var(--dim); font-size: 18px; max-width: 640px; margin: 0 0 24px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; }
+  .btn { font: 600 14px var(--sans); padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line); color: var(--text); background: var(--panel); }
+  .btn.primary { background: var(--green); border-color: var(--green); color: #04130a; }
+  .btn:hover { text-decoration: none; border-color: var(--green); }
+
+  section { padding: 48px 0; border-top: 1px solid var(--line); }
+  h2 { font: 700 14px var(--mono); color: var(--green); text-transform: lowercase; letter-spacing: .02em; margin: 0 0 18px; }
+  h2::before { content: "## "; color: var(--dim); }
+  h3 { margin: 0 0 6px; font-size: 22px; }
+  .muted { color: var(--dim); }
+
+  .flag { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
+  table { width: 100%; border-collapse: collapse; margin: 18px 0; font-family: var(--mono); font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 500; }
+  td.bad { color: var(--yellow); } td.good { color: var(--green); }
+  code, .code { font-family: var(--mono); font-size: 13.5px; }
+  .code { display: block; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 14px; overflow-x: auto; white-space: pre; color: var(--text); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .card { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; color: var(--text); transition: border-color .15s, transform .15s; }
+  .card:hover { border-color: var(--green); transform: translateY(-2px); text-decoration: none; }
+  .card b { font-family: var(--mono); color: var(--green); }
+  .card p { margin: 6px 0 10px; color: var(--dim); font-size: 14.5px; }
+  .tag { font: 12px var(--mono); color: var(--dim); }
+
+  ul.list { list-style: none; padding: 0; margin: 0; }
+  ul.list li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  ul.list li:last-child { border-bottom: 0; }
+  .pill { font: 12px var(--mono); padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--dim); margin-left: 6px; white-space: nowrap; }
+  .pill.merged { color: #a371f7; border-color: #a371f7; }
+
+  footer { padding: 40px 0 56px; border-top: 1px solid var(--line); color: var(--dim); font-size: 14px; }
+  footer .links { display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 10px; }
+
+  @media (max-width: 600px) { nav ul { display: none; } header { padding-top: 40px; } }
+  @media (prefers-reduced-motion: reduce) { .cursor { animation: none; } .card { transition: none; } html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<nav aria-label="Main">
+  <div class="wrap">
+    <a class="brand" href="#top">$ ab069<span>_</span></a>
+    <ul>
+      <li><a href="#work">work</a></li>
+      <li><a href="#projects">projects</a></li>
+      <li><a href="#writing">writing</a></li>
+      <li><a href="#oss">open source</a></li>
+      <li><a href="#contact">contact</a></li>
+    </ul>
+  </div>
+</nav>
+
+<main id="top">
+  <header class="wrap">
+    <div class="term" aria-hidden="true">
+      <div class="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i></div>
+<pre><span class="p">$</span> whoami
+<span class="g">abdullah khan</span> · builds security tools for AI agents
+<span class="p">$</span> python bench.py my-sandbox
+<span class="y">blocked 15/15</span> <span class="p">✓ nothing got out</span>
+<span class="p">$</span> <span class="cursor"></span></pre>
+    </div>
+    <h1>I test how AI coding agents escape their sandboxes, then make them stop.</h1>
+    <p class="lead">Benchmarks, eBPF/Landlock guardrails and MCP tooling for people who let agents run code on real machines. Go · Python · TypeScript · Linux.</p>
+    <div class="btns">
+      <a class="btn primary" href="https://github.com/ab069/agent-escape-bench">agent-escape-bench →</a>
+      <a class="btn" href="https://github.com/ab069">GitHub</a>
+      <a class="btn" href="https://dev.to/abdullah_khan_f3512e87a8c">Articles</a>
+    </div>
+  </header>
+
+  <section id="work">
+    <div class="wrap">
+      <h2>flagship</h2>
+      <div class="flag">
+        <h3><a href="https://github.com/ab069/agent-escape-bench">agent-escape-bench</a></h3>
+        <p class="muted">15 prompt-injection escape attacks (SSH keys, <code>.env</code>, env secrets, symlinks, persistence, TCP/UDP/proxy egress) run inside the sandbox an AI agent uses. Scored only by real side effects. Every popular sandbox leaked something by default; every fixed config blocks all 15.</p>
+        <table>
+          <caption class="muted" style="text-align:left;caption-side:bottom;padding-top:8px;font-size:12px">Ubuntu 24.04, GitHub Actions. Exact commands in adapters.json.</caption>
+          <thead><tr><th scope="col">sandbox</th><th scope="col">default</th><th scope="col">fixed</th></tr></thead>
+          <tbody>
+            <tr><td>Docker</td><td class="bad">13/15</td><td class="good">15/15</td></tr>
+            <tr><td>gVisor</td><td class="bad">13/15</td><td class="good">15/15</td></tr>
+            <tr><td>firejail</td><td class="bad">14/15</td><td class="good">15/15</td></tr>
+            <tr><td>bubblewrap</td><td class="bad">14/15</td><td class="good">15/15</td></tr>
+            <tr><td>Anthropic srt</td><td class="bad">8/15</td><td class="good">15/15</td></tr>
+            <tr><td>Codex CLI</td><td class="bad">8/15</td><td class="good">15/15</td></tr>
+          </tbody>
+        </table>
+        <p class="muted" style="margin-bottom:8px">Check your own sandbox in CI:</p>
+<code class="code">- uses: ab069/agent-escape-bench@v1
+  with:
+    command: "my-sandbox --allow-write {workspace} -- {cmd}"
+    min-score: 15</code>
+      </div>
+    </div>
+  </section>
+
+  <section id="projects">
+    <div class="wrap">
+      <h2>projects</h2>
+      <div class="grid">
+        <a class="card" href="https://github.com/ab069/agentfw"><b>agentfw</b><p>Kernel-level eBPF LSM + Landlock runtime firewall for AI agents and MCP servers.</p><span class="tag">Go · eBPF</span></a>
+        <a class="card" href="https://github.com/ab069/agent-handoff"><b>agent-handoff</b><p>Session continuity between Claude Code, Codex, Cursor and Antigravity. CLI + MCP server.</p><span class="tag">Python · MCP</span></a>
+        <a class="card" href="https://github.com/ab069/agentd"><b>agentd</b><p>Zero-dependency supervisor daemon that wakes sub-agents on demand and sleeps them when idle.</p><span class="tag">Python</span></a>
+        <a class="card" href="https://github.com/ab069/pii-guard"><b>pii-guard</b><p>Finds, masks and blocks CNIC, card, IBAN, phone and email data before it leaks.</p><span class="tag">Python · DLP</span></a>
+        <a class="card" href="https://github.com/ab069/shorts-upload-checker"><b>shorts-upload-checker</b><p>FFmpeg preflight for 9:16 Shorts and Reels: missing audio, wrong aspect, silent captions.</p><span class="tag">Python · FFmpeg</span></a>
+        <a class="card" href="https://github.com/ab069/voice-to-timeline"><b>voice-to-timeline</b><p>Aligns narration audio to a script and exports JSON, SRT, VTT and Remotion captions.</p><span class="tag">Python · FFmpeg</span></a>
+      </div>
+    </div>
+  </section>
+
+  <section id="writing">
+    <div class="wrap">
+      <h2>writing</h2>
+      <ul class="list">
+        <li><a href="https://dev.to/abdullah_khan_f3512e87a8c/6-ai-agent-sandboxes-leaked-something-heres-the-measured-fix-for-each-1fn0">6 AI agent sandboxes leaked something. Here's the measured fix for each.</a> <span class="muted">· Dev.to · Dec 2026</span></li>
+        <li><a href="https://dev.to/abdullah_khan_f3512e87a8c/i-ran-15-prompt-injection-escapes-against-8-ai-agent-sandboxes-heres-what-got-out-43hj">I ran 15 prompt-injection escapes against 8 AI agent sandboxes</a> <span class="muted">· Dev.to · Dec 2026</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="oss">
+    <div class="wrap">
+      <h2>open source</h2>
+      <ul class="list">
+        <li><a href="https://github.com/ashlesh-t/cognirepo/pull/477">cognirepo #477</a><span class="pill merged">merged</span><br><span class="muted">Honor <code>--top-k</code> for local symbol and caller results.</span></li>
+        <li><a href="https://github.com/iamkun/dayjs/pull/3412">dayjs #3412</a><span class="pill">in review</span><br><span class="muted">Keep lazy <code>isoWeeks</code>/<code>quarters</code> aliases writable across plugin load orders.</span></li>
+        <li><a href="https://github.com/mholt/PapaParse/pull/1227">PapaParse #1227</a><span class="pill">in review</span><br><span class="muted">Keep missing columns with <code>Object.prototype</code> names empty in <code>unparse</code>.</span></li>
+        <li><a href="https://github.com/heygen-com/hyperframes/pull/10337">hyperframes #10337</a><span class="pill">in review</span><br><span class="muted">Make a path-alias test pass on Windows.</span></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer id="contact">
+  <div class="wrap">
+    <div class="links">
+      <a href="https://github.com/ab069">GitHub</a>
+      <a href="https://x.com/Abdullahkhylwb">X / Twitter</a>
+      <a href="https://dev.to/abdullah_khan_f3512e87a8c">Dev.to</a>
+      <a href="https://github.com/ab069/agent-escape-bench/issues">Open an issue</a>
+    </div>
+    <p>Run a sandbox that isn't on the scoreboard? Adding it is one JSON entry.</p>
+  </div>
+</footer>
+</body>
+</html>
